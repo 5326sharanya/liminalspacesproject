@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VR Spectra // 3D Scene &amp; Asset QA Auditor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">VS</div>
+      <div>
+        <h1>VR SPECTRA <span class="badge">QA AGENT</span></h1>
+        <p class="subtitle" id="scene-meta">3D Scene &amp; Asset Discrepancy Auditor · Unity / Unreal Pipeline</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span class="pill" id="target-badge">Target: Meta Quest 3 (72 FPS / 13.88ms)</span>
+      <label class="btn btn-secondary" for="json-upload">Load Report JSON</label>
+      <input type="file" id="json-upload" accept=".json" hidden />
+      <button class="btn btn-secondary" id="btn-demo">Load Sample Audit</button>
+      <button class="btn btn-primary" id="btn-export-csv">Export CSV</button>
+    </div>
+  </header>
+
+  <section class="kpi-strip">
+    <div class="kpi-card">
+      <span class="kpi-label">Scene Health Score</span>
+      <strong class="kpi-value" id="kpi-health">--</strong>
+      <span class="kpi-sub" id="kpi-health-sub">Awaiting audit</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Est. Quest Frame Time</span>
+      <strong class="kpi-value" id="kpi-fps">--</strong>
+      <span class="kpi-sub" id="kpi-fps-sub">Budget: 13.88 ms</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Draw Calls / SRP Batcher</span>
+      <strong class="kpi-value" id="kpi-drawcalls">--</strong>
+      <span class="kpi-sub" id="kpi-drawcalls-sub">-- triangles</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Colliders &amp; Lighting</span>
+      <strong class="kpi-value" id="kpi-physics">--</strong>
+      <span class="kpi-sub" id="kpi-physics-sub">-- realtime shadow lights</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Flagged Discrepancies</span>
+      <strong class="kpi-value" id="kpi-issues">--</strong>
+      <span class="kpi-sub" id="kpi-issues-sub">-- critical · -- warnings</span>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <section class="viewport-pane panel">
+      <div class="panel-header">
+        <div>
+          <h2>WebGL 3D Scene Twin &amp; Discrepancy Heatmap</h2>
+          <span class="hint">Left-drag: Orbit · Right/Shift-drag: Pan · Scroll: Zoom · Click volume to inspect</span>
+        </div>
+        <div class="viewport-controls">
+          <button class="chip active" id="toggle-grid">Grid</button>
+          <button class="chip active" id="toggle-wire">Bounds</button>
+          <button class="chip" id="btn-reset-cam">Reset View</button>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="webgl-canvas"></canvas>
+        <div class="legend">
+          <span><i class="dot crit"></i> Critical</span>
+          <span><i class="dot warn"></i> Warning</span>
+          <span><i class="dot info"></i> Info</span>
+          <span><i class="dot ok"></i> Healthy</span>
+        </div>
+        <div class="selected-overlay" id="selected-overlay" hidden>
+          <strong id="sel-name">-</strong>
+          <span id="sel-stats">-</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector-pane panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="issues">Discrepancies</button>
+        <button class="tab" data-tab="budget">Quest 72 FPS Budget</button>
+        <button class="tab" data-tab="vision">Vision &amp; LLM Audit</button>
+      </div>
+
+      <div class="tab-content active" id="tab-issues">
+        <div class="filters">
+          <input type="text" id="search-input" placeholder="Filter by object, shader, collider..." />
+          <select id="category-filter">
+            <option value="All">All Categories</option>
+            <option value="DrawCalls">Draw Calls &amp; Mesh</option>
+            <option value="Colliders">Colliders &amp; Physics</option>
+            <option value="UrpLighting">URP Lighting</option>
+            <option value="XrComfort">XR Comfort</option>
+            <option value="VisionAI">Vision AI</option>
+          </select>
+          <select id="severity-filter">
+            <option value="All">All Severities</option>
+            <option value="Critical">Critical</option>
+            <option value="Warning">Warning</option>
+            <option value="Info">Info</option>
+          </select>
+        </div>
+        <div class="issue-list" id="issue-list"></div>
+      </div>
+
+      <div class="tab-content" id="tab-budget">
+        <div class="budget-card">
+          <h3>Frame Time vs. Target Budget</h3>
+          <div class="budget-bar-wrap">
+            <div class="budget-bar-cpu" id="bar-cpu"></div>
+            <div class="budget-bar-gpu" id="bar-gpu"></div>
+            <div class="budget-limit-line" id="budget-limit-line">
+              <span id="budget-limit-label">13.88 ms (72 Hz)</span>
+            </div>
+          </div>
+          <div class="budget-legend">
+            <span><i class="dot info"></i> CPU: <strong id="val-cpu">--</strong> ms</span>
+            <span><i class="dot warn"></i> GPU: <strong id="val-gpu">--</strong> ms</span>
+            <span>Total Est.: <strong id="val-total">--</strong> ms</span>
+          </div>
+        </div>
+        <div class="breakdown-list" id="budget-breakdown"></div>
+      </div>
+
+      <div class="tab-content" id="tab-vision">
+        <div class="vision-summary" id="vision-summary"></div>
+        <div class="vision-captures" id="vision-captures"></div>
+        <div class="vision-findings" id="vision-findings"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="sample-report.js"></script>
+  <script src="latest-report.js" onerror="/* Optional file generated by Unity Editor */"></script>
+  <script src="webgl-viewport.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
