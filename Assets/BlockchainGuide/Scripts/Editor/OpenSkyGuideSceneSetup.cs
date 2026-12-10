@@ -143,7 +143,7 @@ namespace BlockchainGuide.Editor
             var oldUnit1 = bot.GetComponent<Unit1RobotGuide>();
             if (oldUnit1 != null) Object.DestroyImmediate(oldUnit1);
 
-            bot.transform.position = new Vector3(0f, 1.48f, 2.35f);
+            bot.transform.position = new Vector3(0f, 1.44f, 1.65f);
             if (Camera.main != null)
             {
                 Vector3 toCam = Camera.main.transform.position - bot.transform.position;
@@ -160,9 +160,9 @@ namespace BlockchainGuide.Editor
 
             var bubbleGo = new GameObject("HologramSpeechBubble");
             bubbleGo.transform.SetParent(bot.transform, false);
-            bubbleGo.transform.localPosition = new Vector3(0f, 0.72f, 0f);
+            bubbleGo.transform.localPosition = new Vector3(0f, 0.80f, 0f);
             bubbleGo.transform.localRotation = Quaternion.Euler(355f, 180f, 0f);
-            bubbleGo.transform.localScale = Vector3.one * 0.00115f;
+            bubbleGo.transform.localScale = Vector3.one * 0.00138f;
 
             var canvas = bubbleGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -194,7 +194,7 @@ namespace BlockchainGuide.Editor
             badgeGo.transform.SetParent(bubbleGo.transform, false);
             var badgeTxt = badgeGo.AddComponent<Text>();
             badgeTxt.font = font;
-            badgeTxt.fontSize = 26;
+            badgeTxt.fontSize = 28;
             badgeTxt.fontStyle = FontStyle.Bold;
             badgeTxt.alignment = TextAnchor.MiddleLeft;
             badgeTxt.color = new Color(0.45f, 0.95f, 1.0f);
@@ -210,7 +210,7 @@ namespace BlockchainGuide.Editor
             bodyGo.transform.SetParent(bubbleGo.transform, false);
             var bodyTxt = bodyGo.AddComponent<Text>();
             bodyTxt.font = font;
-            bodyTxt.fontSize = 31;
+            bodyTxt.fontSize = 34;
             bodyTxt.lineSpacing = 1.22f;
             bodyTxt.alignment = TextAnchor.UpperLeft;
             bodyTxt.color = new Color(0.94f, 0.98f, 1.0f);
@@ -258,7 +258,7 @@ namespace BlockchainGuide.Editor
             // Wire OpenSkyBeginnerGuide component
             var guide = bot.GetComponent<OpenSkyBeginnerGuide>() ?? bot.AddComponent<OpenSkyBeginnerGuide>();
             var so = new SerializedObject(guide);
-            so.FindProperty("baseHoverPosition").vector3Value = new Vector3(0f, 1.48f, 2.35f);
+            so.FindProperty("baseHoverPosition").vector3Value = new Vector3(0f, 1.44f, 1.65f);
             so.FindProperty("robotVisual").objectReferenceValue = bot.transform.Find("RobotSphereVisual");
             so.FindProperty("robotAnimator").objectReferenceValue = bot.transform.Find("RobotSphereVisual")?.GetComponent<Animator>();
             so.FindProperty("visorRenderer").objectReferenceValue = bot.transform.Find("RobotSphereVisual/main_jt/body/eyeDome")?.GetComponent<Renderer>();

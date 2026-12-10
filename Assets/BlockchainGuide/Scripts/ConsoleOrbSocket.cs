@@ -23,6 +23,7 @@ namespace BlockchainGuide
         [SerializeField] private Text holoWorldText;
 
         public InteractiveOrb PlacedOrb { get; private set; }
+        public bool IsTransitioning { get; private set; }
         public Transform SocketPoint => socketPoint != null ? socketPoint : transform;
 
         private Material _ringMat;
@@ -71,6 +72,8 @@ namespace BlockchainGuide
 
         public InteractiveOrb PlaceOrb(InteractiveOrb newOrb)
         {
+            if (IsTransitioning) return PlacedOrb;
+
             InteractiveOrb previous = PlacedOrb;
             if (previous != null && previous != newOrb)
             {
@@ -85,6 +88,16 @@ namespace BlockchainGuide
             }
 
             RefreshState(null);
+
+            if (Application.isPlaying && PlacedOrb != null && PlacedOrb.TriggerExplosionTransition && !string.IsNullOrEmpty(PlacedOrb.TargetSceneName))
+            {
+                IsTransitioning = true;
+                if (holoHeaderText != null) holoHeaderText.text = "PORTAL IGNITION  //  WARP ENGAGED";
+                if (holoStatusText != null) holoStatusText.text = PlacedOrb.OrbTitle.ToUpperInvariant() + " ACTIVATED";
+                if (holoWorldText != null) holoWorldText.text = "ENTERING: " + PlacedOrb.LinkedWorldTitle;
+                OrbPortalTransitionFX.TriggerTransition(SocketPoint.position, PlacedOrb.OrbColor, PlacedOrb.TargetSceneName);
+            }
+
             return previous;
         }
 
@@ -174,7 +187,7 @@ namespace BlockchainGuide
             {
                 if (holoHeaderText != null) holoHeaderText.text = "PLACE THE ORB";
                 if (holoStatusText != null) holoStatusText.text = "0 / 2 PORTAL ORBS PLACED";
-                if (holoWorldText != null) holoWorldText.text = "Click or Drag either orb below and put it into the console to link worlds";
+                if (holoWorldText != null) holoWorldText.text = "Put Orb 1 (Left) into the console to launch Unit 1: Intro to Blockchain";
             }
         }
     }

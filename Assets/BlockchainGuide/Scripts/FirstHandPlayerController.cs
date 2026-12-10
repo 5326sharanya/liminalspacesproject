@@ -59,6 +59,7 @@ namespace BlockchainGuide
         private InteractiveOrb _heldOrb;
         private InteractiveOrb _hoveredOrb;
         private ConsoleOrbSocket _hoveredSocket;
+        private ReturnPortalOrb _hoveredReturnOrb;
         private ConsoleOrbSocket _cachedSocket;
         private bool _fpsLockMode;
         private float _mouseGrabTime;
@@ -152,6 +153,13 @@ namespace BlockchainGuide
 
         private void HandleOrbAndHandInteraction()
         {
+            if (_cachedSocket != null && _cachedSocket.IsTransitioning)
+            {
+                UpdateHandAnimation();
+                if (promptLabel != null) promptLabel.text = string.Empty;
+                return;
+            }
+
             UpdateTargeting();
 
             var kb = Keyboard.current;
@@ -168,6 +176,10 @@ namespace BlockchainGuide
                 if ((leftDown || ePressed) && _hoveredOrb != null)
                 {
                     PickUpOrb(_hoveredOrb, leftDown);
+                }
+                else if ((leftDown || ePressed) && _hoveredReturnOrb != null)
+                {
+                    _hoveredReturnOrb.ActivateReturn();
                 }
                 else if (leftDown || ePressed)
                 {
@@ -257,12 +269,14 @@ namespace BlockchainGuide
         {
             if (_hoveredOrb != null) { _hoveredOrb.SetHovered(false); _hoveredOrb = null; }
             if (_hoveredSocket != null) { _hoveredSocket.SetHovered(false); _hoveredSocket = null; }
+            if (_hoveredReturnOrb != null) { _hoveredReturnOrb.SetHovered(false); _hoveredReturnOrb = null; }
             if (_cam == null) return;
 
             Ray ray = GetActivePointerRay();
             RaycastHit[] hits = Physics.SphereCastAll(ray, 0.14f, interactRange, ~0, QueryTriggerInteraction.Collide);
             float bestOrbDist = float.MaxValue;
             float bestSocketDist = float.MaxValue;
+            float bestReturnDist = float.MaxValue;
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -279,6 +293,12 @@ namespace BlockchainGuide
                 {
                     bestSocketDist = hits[i].distance;
                     _hoveredSocket = sock;
+                }
+                var retOrb = col.GetComponentInParent<ReturnPortalOrb>();
+                if (retOrb != null && hits[i].distance < bestReturnDist)
+                {
+                    bestReturnDist = hits[i].distance;
+                    _hoveredReturnOrb = retOrb;
                 }
             }
 
@@ -297,6 +317,7 @@ namespace BlockchainGuide
 
             if (_hoveredOrb != null) _hoveredOrb.SetHovered(true);
             if (_hoveredSocket != null) _hoveredSocket.SetHovered(true);
+            if (_hoveredReturnOrb != null) _hoveredReturnOrb.SetHovered(true);
         }
 
         private void UpdateHandAnimation()
@@ -372,6 +393,11 @@ namespace BlockchainGuide
             {
                 promptLabel.text = $"[Click / Drag / E]  Pick Up {_hoveredOrb.OrbTitle}";
                 promptLabel.color = _hoveredOrb.OrbColor;
+            }
+            else if (_hoveredReturnOrb != null)
+            {
+                promptLabel.text = $"[Click / E]  {_hoveredReturnOrb.PromptTitle}";
+                promptLabel.color = new Color(1.0f, 0.72f, 0.30f);
             }
             else
             {

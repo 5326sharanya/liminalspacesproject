@@ -16,10 +16,14 @@ namespace BlockchainGuide
     public class InteractiveOrb : MonoBehaviour
     {
         [Header("Identity")]
-        [SerializeField] private string orbTitle = "Cyber Ledger Orb";
-        [SerializeField] private string linkedWorldTitle = "CYBER LEDGER & HASH ORBIT";
+        [SerializeField] private string orbTitle = "Unit 1 Orb";
+        [SerializeField] private string linkedWorldTitle = "UNIT 1: INTRO TO BLOCKCHAIN";
         [SerializeField] private Color orbColor = new Color(0.18f, 0.88f, 1.0f);
         [SerializeField] private int[] linkedPortalIndices = new[] { 1, 2 };
+
+        [Header("World Destination")]
+        [SerializeField] private string targetSceneName = string.Empty;
+        [SerializeField] private bool triggerExplosionTransition;
 
         [Header("References")]
         [SerializeField] private Transform cradleAnchor;
@@ -33,7 +37,15 @@ namespace BlockchainGuide
         public string LinkedWorldTitle => linkedWorldTitle;
         public Color OrbColor => orbColor;
         public int[] LinkedPortalIndices => linkedPortalIndices;
+        public string TargetSceneName => targetSceneName;
+        public bool TriggerExplosionTransition => triggerExplosionTransition;
         public OrbLocationState State { get; private set; } = OrbLocationState.Cradle;
+
+        public void SetDestination(string sceneName, bool explodeOnInsert)
+        {
+            targetSceneName = sceneName;
+            triggerExplosionTransition = explodeOnInsert;
+        }
 
         private Transform _followTarget;
         private Material _shellMat;
