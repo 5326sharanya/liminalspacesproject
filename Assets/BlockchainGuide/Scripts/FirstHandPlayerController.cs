@@ -1,0 +1,382 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace BlockchainGuide
+{
+    /// <summary>
+    /// First-Hand style mouse & keyboard controller:
+    /// - Free cursor by default for effortless point-and-click OR drag-and-drop orb interaction.
+    /// - Hold Right-Click (or press Tab) for smooth mouse-look, WASD/Arrows to walk.
+    /// - Articulated 3D cybernetic hand tracks cursor & carries orbs cleanly to the console socket.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class FirstHandPlayerController : MonoBehaviour
+    {
+        [Header("Movement & Look")]
+        [SerializeField] private float walkSpeed = 3.6f;
+        [SerializeField] private float sprintSpeed = 5.4f;
+        [SerializeField] private float mouseSensitivity = 0.16f;
+        [SerializeField] private float gravity = -14f;
+
+        [Header("Camera & 3D Hand Rig")]
+        [SerializeField] private Transform cameraPivot;
+        [SerializeField] private Transform handRoot;
+        [SerializeField] private Transform heldOrbSocket;
+        [SerializeField] private Transform[] fingerPivots;
+        [SerializeField] private Renderer palmCoreRenderer;
+        [SerializeField] private Light handScanLight;
+
+        [Header("Hand Poses")]
+        [SerializeField] private Vector3 relaxedLocalPos = new Vector3(0.24f, -0.23f, 0.34f);
+        [SerializeField] private Vector3 relaxedLocalEuler = new Vector3(-16f, -18f, 18f);
+        [SerializeField] private Vector3 showLocalPos = new Vector3(0.11f, -0.05f, 0.54f);
+        [SerializeField] private Vector3 showLocalEuler = new Vector3(-82f, -6f, 4f);
+        [SerializeField] private Vector3 carryLocalPos = new Vector3(0.10f, -0.09f, 0.52f);
+        [SerializeField] private Vector3 carryLocalEuler = new Vector3(-56f, -10f, 6f);
+        [SerializeField] private float poseLerpSpeed = 14f;
+        [SerializeField] private float minShowDuration = 0.65f;
+        [SerializeField] private float dragThresholdSeconds = 0.22f;
+
+        [Header("Interaction & HUD")]
+        [SerializeField] private float interactRange = 4.5f;
+        [SerializeField] private Text promptLabel;
+
+        public bool IsShowingHand => _showWeight > 0.45f;
+        public Transform ViewCameraTransform => cameraPivot != null ? cameraPivot : transform;
+        public InteractiveOrb HeldOrb => _heldOrb;
+
+        private CharacterController _cc;
+        private Camera _cam;
+        private float _pitch;
+        private float _verticalVel;
+        private float _showHoldTimer;
+        private float _showWeight;
+        private float _carryWeight;
+        private float _walkBobPhase;
+        private Material _palmCoreMat;
+
+        private InteractiveOrb _heldOrb;
+        private InteractiveOrb _hoveredOrb;
+        private ConsoleOrbSocket _hoveredSocket;
+        private ConsoleOrbSocket _cachedSocket;
+        private bool _fpsLockMode;
+        private float _mouseGrabTime;
+        private bool _draggingWithMouse;
+
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        private void Awake()
+        {
+            _cc = GetComponent<CharacterController>();
+            if (cameraPivot == null && Camera.main != null)
+                cameraPivot = Camera.main.transform;
+            _cam = cameraPivot != null ? cameraPivot.GetComponent<Camera>() : Camera.main;
+
+            if (cameraPivot != null)
+            {
+                _pitch = cameraPivot.localEulerAngles.x;
+                if (_pitch > 180f) _pitch -= 360f;
+            }
+
+            if (palmCoreRenderer != null)
+                _palmCoreMat = palmCoreRenderer.material;
+
+            _cachedSocket = FindFirstObjectByType<ConsoleOrbSocket>();
+
+            // Start with free visible mouse cursor so user can point/click/drag orbs immediately
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void Update()
+        {
+            HandleCursorAndLook();
+            HandleMove();
+            HandleOrbAndHandInteraction();
+        }
+
+        private void HandleCursorAndLook()
+        {
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+
+            if (kb != null && kb.tabKey.wasPressedThisFrame)
+            {
+                _fpsLockMode = !_fpsLockMode;
+                Cursor.lockState = _fpsLockMode ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !_fpsLockMode;
+            }
+            else if (kb != null && kb.escapeKey.wasPressedThisFrame && _fpsLockMode)
+            {
+                _fpsLockMode = false;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+
+            bool rightDragLook = mouse != null && mouse.rightButton.isPressed && _heldOrb == null;
+            if ((_fpsLockMode || rightDragLook) && mouse != null && cameraPivot != null)
+            {
+                Vector2 delta = mouse.delta.ReadValue() * mouseSensitivity;
+                transform.Rotate(Vector3.up, delta.x, Space.World);
+                _pitch = Mathf.Clamp(_pitch - delta.y, -75f, 75f);
+                cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            }
+        }
+
+        private void HandleMove()
+        {
+            var kb = Keyboard.current;
+            Vector2 moveInput = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) moveInput.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) moveInput.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveInput.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveInput.x -= 1f;
+            }
+
+            if (moveInput.sqrMagnitude > 1f) moveInput.Normalize();
+            bool sprinting = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+            float speed = sprinting ? sprintSpeed : walkSpeed;
+
+            Vector3 horiz = (transform.right * moveInput.x + transform.forward * moveInput.y) * speed;
+            if (_cc.isGrounded && _verticalVel < 0f) _verticalVel = -2f;
+            _verticalVel += gravity * Time.deltaTime;
+
+            _cc.Move(new Vector3(horiz.x, _verticalVel, horiz.z) * Time.deltaTime);
+            if (moveInput.sqrMagnitude > 0.01f)
+                _walkBobPhase += Time.deltaTime * (sprinting ? 11f : 7.5f);
+        }
+
+        private void HandleOrbAndHandInteraction()
+        {
+            UpdateTargeting();
+
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            bool ePressed = kb != null && kb.eKey.wasPressedThisFrame;
+            bool leftDown = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            bool leftUp = mouse != null && mouse.leftButton.wasReleasedThisFrame;
+            bool leftHeld = mouse != null && mouse.leftButton.isPressed;
+            bool rightDown = mouse != null && mouse.rightButton.wasPressedThisFrame;
+            bool gPressed = kb != null && kb.gKey.wasPressedThisFrame;
+
+            if (_heldOrb == null)
+            {
+                if ((leftDown || ePressed) && _hoveredOrb != null)
+                {
+                    PickUpOrb(_hoveredOrb, leftDown);
+                }
+                else if (leftDown || ePressed)
+                {
+                    _showHoldTimer = minShowDuration;
+                }
+                else if (leftHeld || (kb != null && kb.eKey.isPressed))
+                {
+                    _showHoldTimer = Mathf.Max(_showHoldTimer, 0.12f);
+                }
+                else if (_showHoldTimer > 0f)
+                {
+                    _showHoldTimer -= Time.deltaTime;
+                }
+            }
+            else
+            {
+                _showHoldTimer = 0f;
+
+                // Support BOTH Drag-and-Drop release on console AND single-click/E placement
+                if (_draggingWithMouse && leftUp)
+                {
+                    float holdElapsed = Time.time - _mouseGrabTime;
+                    _draggingWithMouse = false;
+                    if (holdElapsed >= dragThresholdSeconds)
+                    {
+                        if (_hoveredSocket != null)
+                            PlaceHeldOrbInSocket(_hoveredSocket);
+                        else
+                            DropHeldOrbToCradle();
+                    }
+                }
+                else if (leftDown || ePressed)
+                {
+                    if (_hoveredSocket != null)
+                        PlaceHeldOrbInSocket(_hoveredSocket);
+                }
+                else if (rightDown || gPressed)
+                {
+                    DropHeldOrbToCradle();
+                }
+            }
+
+            UpdateHandAnimation();
+            UpdatePromptHUD();
+        }
+
+        private void PickUpOrb(InteractiveOrb orb, bool viaMouse)
+        {
+            if (_cachedSocket != null && _cachedSocket.PlacedOrb == orb)
+                _cachedSocket.ClearOrb(orb);
+
+            _heldOrb = orb;
+            _heldOrb.Grab(heldOrbSocket != null ? heldOrbSocket : handRoot);
+            _draggingWithMouse = viaMouse;
+            _mouseGrabTime = Time.time;
+            _showHoldTimer = minShowDuration;
+            if (_cachedSocket != null) _cachedSocket.NotifyHoldingOrb(_heldOrb);
+        }
+
+        private void PlaceHeldOrbInSocket(ConsoleOrbSocket socket)
+        {
+            socket.PlaceOrb(_heldOrb);
+            _heldOrb = null;
+            _draggingWithMouse = false;
+            _showHoldTimer = 0.35f;
+        }
+
+        private void DropHeldOrbToCradle()
+        {
+            if (_heldOrb == null) return;
+            _heldOrb.ReturnToCradle();
+            _heldOrb = null;
+            _draggingWithMouse = false;
+            if (_cachedSocket != null) _cachedSocket.NotifyHoldingOrb(null);
+        }
+
+        private Ray GetActivePointerRay()
+        {
+            if (Cursor.lockState == CursorLockMode.Locked || Mouse.current == null)
+                return new Ray(_cam.transform.position, _cam.transform.forward);
+
+            Vector2 mousePos = Mouse.current.position.ReadValue();
+            return _cam.ScreenPointToRay(mousePos);
+        }
+
+        private void UpdateTargeting()
+        {
+            if (_hoveredOrb != null) { _hoveredOrb.SetHovered(false); _hoveredOrb = null; }
+            if (_hoveredSocket != null) { _hoveredSocket.SetHovered(false); _hoveredSocket = null; }
+            if (_cam == null) return;
+
+            Ray ray = GetActivePointerRay();
+            RaycastHit[] hits = Physics.SphereCastAll(ray, 0.14f, interactRange, ~0, QueryTriggerInteraction.Collide);
+            float bestOrbDist = float.MaxValue;
+            float bestSocketDist = float.MaxValue;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null) continue;
+                var orb = col.GetComponentInParent<InteractiveOrb>();
+                if (orb != null && orb != _heldOrb && hits[i].distance < bestOrbDist)
+                {
+                    bestOrbDist = hits[i].distance;
+                    _hoveredOrb = orb;
+                }
+                var sock = col.GetComponentInParent<ConsoleOrbSocket>();
+                if (sock != null && hits[i].distance < bestSocketDist)
+                {
+                    bestSocketDist = hits[i].distance;
+                    _hoveredSocket = sock;
+                }
+            }
+
+            // Generous proximity snap if holding an orb near the console socket
+            if (_heldOrb != null && _hoveredSocket == null && _cachedSocket != null)
+            {
+                Vector3 toSock = _cachedSocket.SocketPoint.position - ray.origin;
+                float proj = Vector3.Dot(toSock, ray.direction);
+                if (proj > 0f && proj <= interactRange)
+                {
+                    Vector3 closest = ray.origin + ray.direction * proj;
+                    if (Vector3.Distance(closest, _cachedSocket.SocketPoint.position) <= 0.55f)
+                        _hoveredSocket = _cachedSocket;
+                }
+            }
+
+            if (_hoveredOrb != null) _hoveredOrb.SetHovered(true);
+            if (_hoveredSocket != null) _hoveredSocket.SetHovered(true);
+        }
+
+        private void UpdateHandAnimation()
+        {
+            float targetShow = (_showHoldTimer > 0f) ? 1f : 0f;
+            float targetCarry = _heldOrb != null ? 1f : 0f;
+            _showWeight = Mathf.Lerp(_showWeight, targetShow, Time.deltaTime * poseLerpSpeed);
+            _carryWeight = Mathf.Lerp(_carryWeight, targetCarry, Time.deltaTime * poseLerpSpeed);
+
+            if (handRoot != null)
+            {
+                float bobX = Mathf.Cos(_walkBobPhase * 0.5f) * 0.007f * (1f - Mathf.Max(_showWeight, _carryWeight) * 0.7f);
+                float bobY = Mathf.Sin(_walkBobPhase) * 0.009f * (1f - Mathf.Max(_showWeight, _carryWeight) * 0.7f);
+
+                Vector3 basePos = Vector3.Lerp(relaxedLocalPos, carryLocalPos, _carryWeight);
+                basePos = Vector3.Lerp(basePos, showLocalPos, _showWeight * (1f - _carryWeight * 0.65f));
+
+                // Subtle cursor steering so moving the mouse smoothly glides the 3D hand + carried orb
+                if (Cursor.lockState != CursorLockMode.Locked && Mouse.current != null && Screen.width > 0 && Screen.height > 0)
+                {
+                    Vector2 mp = Mouse.current.position.ReadValue();
+                    float nx = Mathf.Clamp((mp.x / Screen.width) * 2f - 1f, -1f, 1f);
+                    float ny = Mathf.Clamp((mp.y / Screen.height) * 2f - 1f, -1f, 1f);
+                    float trackScale = Mathf.Lerp(0.35f, 1.0f, Mathf.Max(_carryWeight, _hoveredOrb != null ? 0.65f : 0f));
+                    basePos += new Vector3(nx * 0.24f * trackScale, ny * 0.16f * trackScale, 0f);
+                }
+
+                Quaternion baseRot = Quaternion.Slerp(Quaternion.Euler(relaxedLocalEuler), Quaternion.Euler(carryLocalEuler), _carryWeight);
+                baseRot = Quaternion.Slerp(baseRot, Quaternion.Euler(showLocalEuler), _showWeight * (1f - _carryWeight * 0.7f));
+
+                handRoot.localPosition = basePos + new Vector3(bobX, bobY, 0f);
+                handRoot.localRotation = baseRot;
+            }
+
+            if (fingerPivots != null)
+            {
+                float curl = _heldOrb != null ? 18f : Mathf.Lerp(26f, 4f, _showWeight);
+                for (int i = 0; i < fingerPivots.Length; i++)
+                {
+                    if (fingerPivots[i] != null)
+                        fingerPivots[i].localRotation = Quaternion.Euler(curl, 0f, 0f);
+                }
+            }
+
+            Color glowCol = _heldOrb != null ? _heldOrb.OrbColor : new Color(0.12f, 0.82f, 1.0f);
+            float glowBoost = _heldOrb != null ? 2.8f : Mathf.Lerp(1.2f, 3.6f, _showWeight);
+            if (_palmCoreMat != null)
+            {
+                _palmCoreMat.SetColor(BaseColorId, glowCol);
+                _palmCoreMat.SetColor(EmissionColorId, glowCol * glowBoost);
+            }
+            if (handScanLight != null)
+            {
+                handScanLight.color = glowCol;
+                handScanLight.intensity = _heldOrb != null ? 1.1f : Mathf.Lerp(0.15f, 1.3f, _showWeight);
+            }
+        }
+
+        private void UpdatePromptHUD()
+        {
+            if (promptLabel == null) return;
+            if (_heldOrb != null && _hoveredSocket != null)
+            {
+                promptLabel.text = $"[Release / Click / E]  Put {_heldOrb.OrbTitle} on Console";
+                promptLabel.color = new Color(0.25f, 1.0f, 0.72f);
+            }
+            else if (_heldOrb != null)
+            {
+                promptLabel.text = $"Holding {_heldOrb.OrbTitle}  —  Move onto Console Socket & Click / Release  |  [Right-Click] Return";
+                promptLabel.color = Color.white;
+            }
+            else if (_hoveredOrb != null)
+            {
+                promptLabel.text = $"[Click / Drag / E]  Pick Up {_hoveredOrb.OrbTitle}";
+                promptLabel.color = _hoveredOrb.OrbColor;
+            }
+            else
+            {
+                promptLabel.text = string.Empty;
+            }
+        }
+    }
+}
