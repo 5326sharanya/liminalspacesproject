@@ -28,14 +28,15 @@ Material:
     - _CloudDensity: 0.56
     - _CloudScale: 1.55
     - _CloudSpeed: 0.012
+    - _SunIntensity: 3.2
     m_Colors:
     - _CloudLitColor: {r: 1, g: 0.8, b: 0.84, a: 1}
     - _CloudShadowColor: {r: 0.46, g: 0.31, b: 0.47, a: 1}
     - _GroundColor: {r: 0.38, g: 0.24, b: 0.35, a: 1}
     - _HorizonColor: {r: 0.99, g: 0.6, b: 0.65, a: 1}
     - _MidSkyColor: {r: 0.68, g: 0.43, b: 0.62, a: 1}
-    - _SunColor: {r: 1, g: 0.76, b: 0.68, a: 1}
-    - _SunDir: {r: 0.32, g: 0.2, b: 0.92, a: 0}
+    - _SunColor: {r: 1, g: 0.95, b: 0.82, a: 1}
+    - _SunDir: {r: 0.46, g: 0.28, b: 0.84, a: 0}
     - _ZenithColor: {r: 0.17, g: 0.21, b: 0.44, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

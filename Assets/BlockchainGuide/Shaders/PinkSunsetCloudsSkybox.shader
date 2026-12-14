@@ -6,8 +6,9 @@ Shader "BlockchainGuide/PinkSunsetCloudsSkybox"
         _MidSkyColor ("Mid Sky Color", Color) = (0.64, 0.42, 0.62, 1)
         _HorizonColor ("Horizon Color", Color) = (0.98, 0.60, 0.64, 1)
         _GroundColor ("Ground Haze Color", Color) = (0.36, 0.24, 0.34, 1)
-        _SunDir ("Sun Direction", Vector) = (0.32, 0.20, 0.92, 0)
-        _SunColor ("Sun Glow Color", Color) = (1.0, 0.78, 0.68, 1)
+        _SunDir ("Sun Direction", Vector) = (0.34, 0.30, 0.89, 0)
+        _SunColor ("Sun Glow Color", Color) = (1.0, 0.92, 0.78, 1)
+        _SunIntensity ("Sun Brightness", Float) = 2.4
         _CloudLitColor ("Cloud Lit Color", Color) = (1.0, 0.80, 0.82, 1)
         _CloudShadowColor ("Cloud Shadow Color", Color) = (0.48, 0.32, 0.48, 1)
         _CloudSpeed ("Cloud Drift Speed", Float) = 0.012
@@ -33,6 +34,7 @@ Shader "BlockchainGuide/PinkSunsetCloudsSkybox"
             fixed4 _GroundColor;
             float4 _SunDir;
             fixed4 _SunColor;
+            float _SunIntensity;
             fixed4 _CloudLitColor;
             fixed4 _CloudShadowColor;
             float _CloudSpeed;
@@ -105,12 +107,12 @@ Shader "BlockchainGuide/PinkSunsetCloudsSkybox"
                 float down = saturate(-y);
                 sky = lerp(sky, _GroundColor.rgb, smoothstep(0.0, 0.25, down));
 
-                // Sun disc & warm pink-gold atmospheric scatter
+                // Bright radiant sun disc, corona, and warm atmospheric scatter
                 float3 sunDir = normalize(_SunDir.xyz);
                 float sunDot = max(0.0, dot(d, sunDir));
-                float sunHalo = pow(sunDot, 5.0) * 0.45 + pow(sunDot, 36.0) * 0.55;
-                float sunDisc = smoothstep(0.9986, 0.9994, sunDot);
-                sky += _SunColor.rgb * (sunHalo + sunDisc * 1.15);
+                float sunHalo = pow(sunDot, 4.0) * 0.55 + pow(sunDot, 22.0) * 0.85 + pow(sunDot, 140.0) * 1.4;
+                float sunDisc = smoothstep(0.9965, 0.9988, sunDot);
+                sky += _SunColor.rgb * (sunHalo + sunDisc * _SunIntensity);
 
                 // Layered FBM clouds above horizon
                 if (y > 0.015)
