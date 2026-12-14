@@ -53,6 +53,7 @@ namespace BlockchainGuide
         private float _showHoldTimer;
         private float _showWeight;
         private float _carryWeight;
+        private float _grabCurlWeight;
         private float _walkBobPhase;
         private Material _palmCoreMat;
 
@@ -439,13 +440,41 @@ namespace BlockchainGuide
                 handRoot.localRotation = baseRot;
             }
 
+            bool isHolding = _heldOrb != null || _heldShape != null;
+            bool isReaching = !isHolding && (_hoveredOrb != null || _hoveredShape != null);
+            float targetGrabCurl = isHolding ? 1f : (isReaching ? 0.25f : 0f);
+            _grabCurlWeight = Mathf.Lerp(_grabCurlWeight, targetGrabCurl, Time.deltaTime * 14f);
+
             if (fingerPivots != null)
             {
-                float curl = (_heldOrb != null || _heldShape != null) ? 18f : Mathf.Lerp(26f, 4f, _showWeight);
+                float openCurl = Mathf.Lerp(26f, 4f, _showWeight);
                 for (int i = 0; i < fingerPivots.Length; i++)
                 {
-                    if (fingerPivots[i] != null)
-                        fingerPivots[i].localRotation = Quaternion.Euler(curl, 0f, 0f);
+                    var pivot = fingerPivots[i];
+                    if (pivot == null) continue;
+
+                    bool isThumb = pivot.name.IndexOf("Thumb", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    float heldAngle = isThumb ? 44f : 64f;
+                    float reachAngle = isThumb ? 10f : 12f;
+                    float targetCurl = Mathf.Lerp(openCurl, heldAngle, _grabCurlWeight);
+                    if (isReaching) targetCurl = Mathf.Lerp(openCurl, reachAngle, 0.7f);
+
+                    pivot.localRotation = isThumb
+                        ? Quaternion.Euler(targetCurl * 0.7f, 0f, -targetCurl * 0.45f)
+                        : Quaternion.Euler(targetCurl, 0f, 0f);
+
+                    // Also curl intermediate/distal segments if present for a realistic fist/clasp
+                    var inter = pivot.parent != null ? pivot.Find(isThumb ? "ThumbMesh/ThumbProximal" : "IndexMesh/FingerIntermediate") : null;
+                    if (inter == null)
+                    {
+                        foreach (Transform child in pivot.GetComponentsInChildren<Transform>(true))
+                        {
+                            if (child.name == "FingerIntermediate" || child.name == "FingerDistal" || child.name == "ThumbDistal")
+                            {
+                                child.localRotation = Quaternion.Euler(36f * _grabCurlWeight, 0f, 0f);
+                            }
+                        }
+                    }
                 }
             }
 
