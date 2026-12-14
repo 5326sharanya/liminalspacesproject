@@ -60,6 +60,10 @@ namespace BlockchainGuide
         private InteractiveOrb _hoveredOrb;
         private ConsoleOrbSocket _hoveredSocket;
         private ReturnPortalOrb _hoveredReturnOrb;
+        private PitShapeItem _heldShape;
+        private PitShapeItem _hoveredShape;
+        private PitConsoleSocket _hoveredPit;
+        private PitConsoleSocket _cachedPit;
         private ConsoleOrbSocket _cachedSocket;
         private bool _fpsLockMode;
         private float _mouseGrabTime;
@@ -85,6 +89,7 @@ namespace BlockchainGuide
                 _palmCoreMat = palmCoreRenderer.material;
 
             _cachedSocket = FindFirstObjectByType<ConsoleOrbSocket>();
+            _cachedPit = FindFirstObjectByType<PitConsoleSocket>();
 
             // Start with free visible mouse cursor so user can point/click/drag orbs immediately
             Cursor.lockState = CursorLockMode.None;
@@ -116,7 +121,7 @@ namespace BlockchainGuide
                 Cursor.visible = true;
             }
 
-            bool rightDragLook = mouse != null && mouse.rightButton.isPressed && _heldOrb == null;
+            bool rightDragLook = mouse != null && mouse.rightButton.isPressed && _heldOrb == null && _heldShape == null;
             if ((_fpsLockMode || rightDragLook) && mouse != null && cameraPivot != null)
             {
                 Vector2 delta = mouse.delta.ReadValue() * mouseSensitivity;
@@ -171,11 +176,15 @@ namespace BlockchainGuide
             bool rightDown = mouse != null && mouse.rightButton.wasPressedThisFrame;
             bool gPressed = kb != null && kb.gKey.wasPressedThisFrame;
 
-            if (_heldOrb == null)
+            if (_heldOrb == null && _heldShape == null)
             {
                 if ((leftDown || ePressed) && _hoveredOrb != null)
                 {
                     PickUpOrb(_hoveredOrb, leftDown);
+                }
+                else if ((leftDown || ePressed) && _hoveredShape != null)
+                {
+                    PickUpShape(_hoveredShape, leftDown);
                 }
                 else if ((leftDown || ePressed) && _hoveredReturnOrb != null)
                 {
@@ -192,6 +201,28 @@ namespace BlockchainGuide
                 else if (_showHoldTimer > 0f)
                 {
                     _showHoldTimer -= Time.deltaTime;
+                }
+            }
+            else if (_heldShape != null)
+            {
+                _showHoldTimer = 0f;
+                if (_draggingWithMouse && leftUp)
+                {
+                    float holdElapsed = Time.time - _mouseGrabTime;
+                    _draggingWithMouse = false;
+                    if (holdElapsed >= dragThresholdSeconds)
+                    {
+                        if (_hoveredPit != null) PlaceHeldShapeInPit(_hoveredPit);
+                        else DropHeldShapeToCradle();
+                    }
+                }
+                else if (leftDown || ePressed)
+                {
+                    if (_hoveredPit != null) PlaceHeldShapeInPit(_hoveredPit);
+                }
+                else if (rightDown || gPressed)
+                {
+                    DropHeldShapeToCradle();
                 }
             }
             else
@@ -256,6 +287,33 @@ namespace BlockchainGuide
             if (_cachedSocket != null) _cachedSocket.NotifyHoldingOrb(null);
         }
 
+        private void PickUpShape(PitShapeItem shape, bool viaMouse)
+        {
+            _heldShape = shape;
+            _heldShape.Grab(heldOrbSocket != null ? heldOrbSocket : handRoot);
+            _draggingWithMouse = viaMouse;
+            _mouseGrabTime = Time.time;
+            _showHoldTimer = minShowDuration;
+            if (_cachedPit != null) _cachedPit.NotifyHoldingShape(_heldShape);
+        }
+
+        private void PlaceHeldShapeInPit(PitConsoleSocket pit)
+        {
+            pit.TryPlaceShape(_heldShape);
+            _heldShape = null;
+            _draggingWithMouse = false;
+            _showHoldTimer = 0.35f;
+        }
+
+        private void DropHeldShapeToCradle()
+        {
+            if (_heldShape == null) return;
+            _heldShape.ReturnToCradle();
+            _heldShape = null;
+            _draggingWithMouse = false;
+            if (_cachedPit != null) _cachedPit.NotifyHoldingShape(null);
+        }
+
         private Ray GetActivePointerRay()
         {
             if (Cursor.lockState == CursorLockMode.Locked || Mouse.current == null)
@@ -270,6 +328,8 @@ namespace BlockchainGuide
             if (_hoveredOrb != null) { _hoveredOrb.SetHovered(false); _hoveredOrb = null; }
             if (_hoveredSocket != null) { _hoveredSocket.SetHovered(false); _hoveredSocket = null; }
             if (_hoveredReturnOrb != null) { _hoveredReturnOrb.SetHovered(false); _hoveredReturnOrb = null; }
+            if (_hoveredShape != null) { _hoveredShape.SetHovered(false); _hoveredShape = null; }
+            if (_hoveredPit != null) { _hoveredPit.SetHovered(false); _hoveredPit = null; }
             if (_cam == null) return;
 
             Ray ray = GetActivePointerRay();
@@ -277,6 +337,8 @@ namespace BlockchainGuide
             float bestOrbDist = float.MaxValue;
             float bestSocketDist = float.MaxValue;
             float bestReturnDist = float.MaxValue;
+            float bestShapeDist = float.MaxValue;
+            float bestPitDist = float.MaxValue;
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -300,9 +362,20 @@ namespace BlockchainGuide
                     bestReturnDist = hits[i].distance;
                     _hoveredReturnOrb = retOrb;
                 }
+                var shape = col.GetComponentInParent<PitShapeItem>();
+                if (shape != null && shape != _heldShape && shape.State != PitShapeState.LockedInPit && hits[i].distance < bestShapeDist)
+                {
+                    bestShapeDist = hits[i].distance;
+                    _hoveredShape = shape;
+                }
+                var pit = col.GetComponentInParent<PitConsoleSocket>();
+                if (pit != null && hits[i].distance < bestPitDist)
+                {
+                    bestPitDist = hits[i].distance;
+                    _hoveredPit = pit;
+                }
             }
 
-            // Generous proximity snap if holding an orb near the console socket
             if (_heldOrb != null && _hoveredSocket == null && _cachedSocket != null)
             {
                 Vector3 toSock = _cachedSocket.SocketPoint.position - ray.origin;
@@ -315,15 +388,29 @@ namespace BlockchainGuide
                 }
             }
 
+            if (_heldShape != null && _hoveredPit == null && _cachedPit != null)
+            {
+                Vector3 toPit = _cachedPit.ActiveDropTarget.position - ray.origin;
+                float proj = Vector3.Dot(toPit, ray.direction);
+                if (proj > 0f && proj <= interactRange)
+                {
+                    Vector3 closest = ray.origin + ray.direction * proj;
+                    if (Vector3.Distance(closest, _cachedPit.ActiveDropTarget.position) <= 0.70f)
+                        _hoveredPit = _cachedPit;
+                }
+            }
+
             if (_hoveredOrb != null) _hoveredOrb.SetHovered(true);
             if (_hoveredSocket != null) _hoveredSocket.SetHovered(true);
             if (_hoveredReturnOrb != null) _hoveredReturnOrb.SetHovered(true);
+            if (_hoveredShape != null) _hoveredShape.SetHovered(true);
+            if (_hoveredPit != null) _hoveredPit.SetHovered(true);
         }
 
         private void UpdateHandAnimation()
         {
             float targetShow = (_showHoldTimer > 0f) ? 1f : 0f;
-            float targetCarry = _heldOrb != null ? 1f : 0f;
+            float targetCarry = (_heldOrb != null || _heldShape != null) ? 1f : 0f;
             _showWeight = Mathf.Lerp(_showWeight, targetShow, Time.deltaTime * poseLerpSpeed);
             _carryWeight = Mathf.Lerp(_carryWeight, targetCarry, Time.deltaTime * poseLerpSpeed);
 
@@ -341,7 +428,7 @@ namespace BlockchainGuide
                     Vector2 mp = Mouse.current.position.ReadValue();
                     float nx = Mathf.Clamp((mp.x / Screen.width) * 2f - 1f, -1f, 1f);
                     float ny = Mathf.Clamp((mp.y / Screen.height) * 2f - 1f, -1f, 1f);
-                    float trackScale = Mathf.Lerp(0.35f, 1.0f, Mathf.Max(_carryWeight, _hoveredOrb != null ? 0.65f : 0f));
+                    float trackScale = Mathf.Lerp(0.35f, 1.0f, Mathf.Max(_carryWeight, (_hoveredOrb != null || _hoveredShape != null) ? 0.65f : 0f));
                     basePos += new Vector3(nx * 0.24f * trackScale, ny * 0.16f * trackScale, 0f);
                 }
 
@@ -354,7 +441,7 @@ namespace BlockchainGuide
 
             if (fingerPivots != null)
             {
-                float curl = _heldOrb != null ? 18f : Mathf.Lerp(26f, 4f, _showWeight);
+                float curl = (_heldOrb != null || _heldShape != null) ? 18f : Mathf.Lerp(26f, 4f, _showWeight);
                 for (int i = 0; i < fingerPivots.Length; i++)
                 {
                     if (fingerPivots[i] != null)
@@ -362,8 +449,8 @@ namespace BlockchainGuide
                 }
             }
 
-            Color glowCol = _heldOrb != null ? _heldOrb.OrbColor : new Color(0.12f, 0.82f, 1.0f);
-            float glowBoost = _heldOrb != null ? 2.8f : Mathf.Lerp(1.2f, 3.6f, _showWeight);
+            Color glowCol = _heldOrb != null ? _heldOrb.OrbColor : (_heldShape != null ? _heldShape.ThemeColor : new Color(0.12f, 0.82f, 1.0f));
+            float glowBoost = (_heldOrb != null || _heldShape != null) ? 2.8f : Mathf.Lerp(1.2f, 3.6f, _showWeight);
             if (_palmCoreMat != null)
             {
                 _palmCoreMat.SetColor(BaseColorId, glowCol);
@@ -379,7 +466,17 @@ namespace BlockchainGuide
         private void UpdatePromptHUD()
         {
             if (promptLabel == null) return;
-            if (_heldOrb != null && _hoveredSocket != null)
+            if (_heldShape != null && _hoveredPit != null)
+            {
+                promptLabel.text = $"[Release / Click / E]  Place {_heldShape.DisplayName} in Pit Console";
+                promptLabel.color = new Color(0.25f, 1.0f, 0.72f);
+            }
+            else if (_heldShape != null)
+            {
+                promptLabel.text = $"Holding {_heldShape.DisplayName}  —  Move onto Grounded Pit Console & Click / Release";
+                promptLabel.color = _heldShape.ThemeColor;
+            }
+            else if (_heldOrb != null && _hoveredSocket != null)
             {
                 promptLabel.text = $"[Release / Click / E]  Put {_heldOrb.OrbTitle} on Console";
                 promptLabel.color = new Color(0.25f, 1.0f, 0.72f);
@@ -388,6 +485,11 @@ namespace BlockchainGuide
             {
                 promptLabel.text = $"Holding {_heldOrb.OrbTitle}  —  Move onto Console Socket & Click / Release  |  [Right-Click] Return";
                 promptLabel.color = Color.white;
+            }
+            else if (_hoveredShape != null)
+            {
+                promptLabel.text = $"[Click / Drag / E]  Pick Up {_hoveredShape.DisplayName}";
+                promptLabel.color = _hoveredShape.ThemeColor;
             }
             else if (_hoveredOrb != null)
             {
