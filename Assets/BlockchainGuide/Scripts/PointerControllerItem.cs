@@ -4,11 +4,12 @@ namespace BlockchainGuide
 {
     /// <summary>
     /// Grabbable sci-fi pointer controller resting on the foreground table.
-    /// Projects a glowing cyan aiming beam when held so the user can point at NODE/BLOCK/LEDGER and place them in the pit console.
+    /// Projects a glowing cyan tractor beam when held so the user can pick up and move shapes in mid-air into the pit console.
     /// </summary>
     public class PointerControllerItem : MonoBehaviour
     {
         [SerializeField] private Transform muzzlePoint;
+        [SerializeField] private Transform beamHoldPoint;
         [SerializeField] private LineRenderer beamLine;
         [SerializeField] private float maxBeamRange = 8f;
         [SerializeField] private GameObject grabHintLabel;
@@ -16,16 +17,26 @@ namespace BlockchainGuide
         private Vector3 _tablePos;
         private Quaternion _tableRot;
         private Transform _originalParent;
+        private Transform _beamTarget;
         private bool _isHeld;
 
         public bool IsHeld => _isHeld;
         public Transform MuzzlePoint => muzzlePoint != null ? muzzlePoint : transform;
+        public Transform BeamHoldPoint => beamHoldPoint != null ? beamHoldPoint : MuzzlePoint;
 
         private void Awake()
         {
             _tablePos = transform.position;
             _tableRot = transform.rotation;
             _originalParent = transform.parent;
+
+            if (beamHoldPoint == null && muzzlePoint != null)
+            {
+                var holdGo = new GameObject("BeamHoldPoint");
+                holdGo.transform.SetParent(muzzlePoint, false);
+                holdGo.transform.localPosition = new Vector3(0f, 0f, 1.65f);
+                beamHoldPoint = holdGo.transform;
+            }
 
             if (beamLine != null)
             {
@@ -38,7 +49,6 @@ namespace BlockchainGuide
         {
             if (!_isHeld)
             {
-                // Subtle idle hover/shimmer on the table
                 transform.position = _tablePos + new Vector3(0f, Mathf.Sin(Time.time * 2.2f) * 0.012f, 0f);
                 return;
             }
@@ -47,14 +57,21 @@ namespace BlockchainGuide
             {
                 Vector3 origin = MuzzlePoint.position;
                 Vector3 dir = MuzzlePoint.forward;
-                Vector3 end = origin + dir * maxBeamRange;
+                Vector3 end = _beamTarget != null
+                    ? _beamTarget.position
+                    : origin + dir * maxBeamRange;
 
-                if (Physics.SphereCast(origin, 0.14f, dir, out RaycastHit hit, maxBeamRange, ~0, QueryTriggerInteraction.Collide))
+                if (_beamTarget == null && Physics.SphereCast(origin, 0.14f, dir, out RaycastHit hit, maxBeamRange, ~0, QueryTriggerInteraction.Collide))
                     end = hit.point;
 
                 beamLine.SetPosition(0, origin);
                 beamLine.SetPosition(1, end);
             }
+        }
+
+        public void SetBeamTarget(Transform target)
+        {
+            _beamTarget = target;
         }
 
         public void Grab(Transform handSocket)
@@ -72,6 +89,7 @@ namespace BlockchainGuide
         public void ReturnToTable()
         {
             _isHeld = false;
+            _beamTarget = null;
             if (grabHintLabel != null) grabHintLabel.SetActive(true);
             if (beamLine != null) beamLine.enabled = false;
 

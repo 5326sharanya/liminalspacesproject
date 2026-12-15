@@ -309,7 +309,11 @@ namespace BlockchainGuide
         private void PickUpShape(PitShapeItem shape, bool viaMouse)
         {
             _heldShape = shape;
-            _heldShape.Grab(heldOrbSocket != null ? heldOrbSocket : handRoot);
+            Transform holdTarget = _heldController != null
+                ? _heldController.BeamHoldPoint
+                : (heldOrbSocket != null ? heldOrbSocket : handRoot);
+            _heldShape.Grab(holdTarget);
+            if (_heldController != null) _heldController.SetBeamTarget(_heldShape.transform);
             _draggingWithMouse = viaMouse;
             _mouseGrabTime = Time.time;
             _showHoldTimer = minShowDuration;
@@ -319,6 +323,7 @@ namespace BlockchainGuide
         private void PlaceHeldShapeInPit(PitConsoleSocket pit)
         {
             pit.TryPlaceShape(_heldShape);
+            if (_heldController != null) _heldController.SetBeamTarget(null);
             _heldShape = null;
             _draggingWithMouse = false;
             _showHoldTimer = 0.35f;
@@ -328,6 +333,7 @@ namespace BlockchainGuide
         {
             if (_heldShape == null) return;
             _heldShape.ReturnToCradle();
+            if (_heldController != null) _heldController.SetBeamTarget(null);
             _heldShape = null;
             _draggingWithMouse = false;
             if (_cachedPit != null) _cachedPit.NotifyHoldingShape(null);
