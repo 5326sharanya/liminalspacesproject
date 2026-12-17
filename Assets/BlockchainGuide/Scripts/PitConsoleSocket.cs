@@ -113,12 +113,12 @@ namespace BlockchainGuide
             mat.SetTexture("_BaseMap", tex);
             mat.SetColor("_BaseColor", Color.white);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", new Color(0.75f, 0.90f, 1.0f) * 2.6f);
+            mat.SetColor("_EmissionColor", new Color(0.88f, 0.96f, 1.0f) * 4.2f);
 
-            CreateGlitterEmitter(transform, new Vector3(0f, 0.22f, 0f), 0.32f, mat);
+            CreateGlitterEmitter(transform, new Vector3(0f, 0.20f, 0f), 0.28f, mat);
             var proj = GameObject.Find("HoloProjectorPad");
             if (proj != null)
-                CreateGlitterEmitter(proj.transform, new Vector3(0f, 0.08f, 0f), 0.55f, mat);
+                CreateGlitterEmitter(proj.transform, new Vector3(0f, 0.06f, 0f), 0.50f, mat);
         }
 
         private static void CreateGlitterEmitter(Transform parent, Vector3 localPos, float radius, Material mat)
@@ -131,46 +131,59 @@ namespace BlockchainGuide
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 4.0f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.28f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.075f);
-            main.maxParticles = 180;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.75f, 1.35f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.09f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.014f);
+            main.maxParticles = 320;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
 
             var grad = new Gradient();
             grad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(0.30f, 0.95f, 1.00f), 0f),
-                    new GradientColorKey(new Color(0.72f, 0.48f, 1.00f), 0.5f),
-                    new GradientColorKey(new Color(1.00f, 0.88f, 0.55f), 1f)
+                    new GradientColorKey(new Color(0.45f, 0.98f, 1.00f), 0f),
+                    new GradientColorKey(new Color(0.82f, 0.62f, 1.00f), 0.5f),
+                    new GradientColorKey(new Color(1.00f, 0.94f, 0.72f), 1f)
                 },
                 new[]
                 {
                     new GradientAlphaKey(0f, 0f),
                     new GradientAlphaKey(1f, 0.2f),
-                    new GradientAlphaKey(0.85f, 0.75f),
+                    new GradientAlphaKey(0.9f, 0.75f),
                     new GradientAlphaKey(0f, 1f)
                 }
             );
             main.startColor = new ParticleSystem.MinMaxGradient(grad);
 
             var em = ps.emission;
-            em.rateOverTime = 38f;
+            em.rateOverTime = 95f;
 
             var sh = ps.shape;
             sh.shapeType = ParticleSystemShapeType.Circle;
             sh.radius = radius;
             sh.rotation = new Vector3(-90f, 0f, 0f);
 
+            // Keep glitter strictly within ~1 foot (~0.30m) above the console
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
-            vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
-            vel.y = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
-            vel.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+            vel.x = new ParticleSystem.MinMaxCurve(-0.04f, 0.04f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.04f, 0.04f);
             vel.orbitalX = new ParticleSystem.MinMaxCurve(0f, 0f);
-            vel.orbitalY = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(0.5f, 1.2f);
             vel.orbitalZ = new ParticleSystem.MinMaxCurve(0f, 0f);
+
+            // Twinkling shimmer curve
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            var curve = new AnimationCurve(
+                new Keyframe(0f, 0.2f),
+                new Keyframe(0.25f, 1.0f),
+                new Keyframe(0.5f, 0.35f),
+                new Keyframe(0.75f, 1.0f),
+                new Keyframe(1f, 0.0f)
+            );
+            sol.size = new ParticleSystem.MinMaxCurve(1f, curve);
 
             var rend = go.GetComponent<ParticleSystemRenderer>();
             rend.sharedMaterial = mat;
