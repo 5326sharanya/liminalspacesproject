@@ -85,6 +85,95 @@ namespace BlockchainGuide
 
             if (explanationScreenRoot != null)
                 explanationScreenRoot.SetActive(false);
+
+            SpawnMysteriousConsoleGlitter();
+        }
+
+        private void SpawnMysteriousConsoleGlitter()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
+            if (shader == null) return;
+
+            var tex = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+            float half = 15.5f;
+            for (int y = 0; y < 32; y++)
+            {
+                for (int x = 0; x < 32; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float d = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Pow(d, 2.4f)));
+                }
+            }
+            tex.Apply();
+
+            var mat = new Material(shader);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", new Color(0.75f, 0.90f, 1.0f) * 2.6f);
+
+            CreateGlitterEmitter(transform, new Vector3(0f, 0.22f, 0f), 0.32f, mat);
+            var proj = GameObject.Find("HoloProjectorPad");
+            if (proj != null)
+                CreateGlitterEmitter(proj.transform, new Vector3(0f, 0.08f, 0f), 0.55f, mat);
+        }
+
+        private static void CreateGlitterEmitter(Transform parent, Vector3 localPos, float radius, Material mat)
+        {
+            if (parent.Find("ConsoleMysteriousGlitter") != null) return;
+            var go = new GameObject("ConsoleMysteriousGlitter");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 4.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.075f);
+            main.maxParticles = 180;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.30f, 0.95f, 1.00f), 0f),
+                    new GradientColorKey(new Color(0.72f, 0.48f, 1.00f), 0.5f),
+                    new GradientColorKey(new Color(1.00f, 0.88f, 0.55f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(1f, 0.2f),
+                    new GradientAlphaKey(0.85f, 0.75f),
+                    new GradientAlphaKey(0f, 1f)
+                }
+            );
+            main.startColor = new ParticleSystem.MinMaxGradient(grad);
+
+            var em = ps.emission;
+            em.rateOverTime = 38f;
+
+            var sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Circle;
+            sh.radius = radius;
+            sh.rotation = new Vector3(-90f, 0f, 0f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+            vel.orbitalX = new ParticleSystem.MinMaxCurve(0f, 0f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
+            vel.orbitalZ = new ParticleSystem.MinMaxCurve(0f, 0f);
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.sharedMaterial = mat;
         }
 
         private void OnDestroy()
