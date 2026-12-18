@@ -38,14 +38,22 @@ namespace BlockchainGuide
         private bool _isHovered;
         private bool _playerHoldingShape;
         private float _errorFlashTimer;
+        private enum ScreenAnimPhase { None, PopUp, Playing, SinkDown }
+
         private Material _ringMat;
         private AudioSource _voiceSource;
         private RawImage _screenMediaImage;
-        private Texture _nodePhotoTexture;
         private VideoPlayer _videoPlayer;
         private RenderTexture _videoRT;
-        private bool _blockVideoPlaying;
+        private bool _videoActive;
         private float _voiceStartGraceTimer;
+        private ScreenAnimPhase _screenPhase;
+        private float _animTimer;
+        private Vector3 _screenHomePos;
+        private Vector3 _screenHomeScale;
+        private bool _screenHomeCached;
+
+        private const float ScreenTransitionSeconds = 0.45f;
 
         private static readonly Color IdleColor = new Color(0.18f, 0.85f, 1.0f);
         private static readonly Color ReadyColor = new Color(0.28f, 1.0f, 0.65f);
@@ -109,6 +117,9 @@ namespace BlockchainGuide
 
             if (explanationScreenRoot != null)
             {
+                _screenHomePos = explanationScreenRoot.transform.position;
+                _screenHomeScale = explanationScreenRoot.transform.localScale;
+                _screenHomeCached = true;
                 EnsureScreenMediaImage();
                 if (_screenMediaImage != null)
                     _screenMediaImage.gameObject.SetActive(false);
@@ -273,7 +284,14 @@ namespace BlockchainGuide
                 explanationScreenRoot.SetActive(true);
 
             AudioClip clipToPlay = null;
-            _blockVideoPlaying = false;
+            string videoName = null;
+            _videoActive = false;
+            _screenPhase = ScreenAnimPhase.None;
+            if (_screenHomeCached && explanationScreenRoot != null)
+            {
+                explanationScreenRoot.transform.position = _screenHomePos;
+                explanationScreenRoot.transform.localScale = _screenHomeScale;
+            }
             if (_videoPlayer != null && _videoPlayer.isPlaying)
                 _videoPlayer.Stop();
 
@@ -281,13 +299,9 @@ namespace BlockchainGuide
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A NODE IN BLOCKCHAIN?";
                 if (screenBodyText != null)
-                {
-                    screenBodyText.gameObject.SetActive(true);
-                    screenBodyText.text = "A node is simply a computer connected to the blockchain network.\n\nEvery node keeps its own copy of the shared record and helps double-check new entries—so no single person or company controls the truth.";
-                }
-                if (_screenMediaImage != null)
-                    _screenMediaImage.gameObject.SetActive(false);
+                    screenBodyText.gameObject.SetActive(false);
                 clipToPlay = nodeVoiceClip;
+                videoName = "NodeExplanation";
             }
             else if (kind == PitShapeKind.Block)
             {
@@ -295,6 +309,7 @@ namespace BlockchainGuide
                 if (screenBodyText != null)
                     screenBodyText.gameObject.SetActive(false);
                 clipToPlay = blockVoiceClip;
+                videoName = "BlockExplanation";
             }
             else if (kind == PitShapeKind.Ledger)
             {
@@ -317,9 +332,9 @@ namespace BlockchainGuide
                 _voiceSource.Play();
             }
 
-            if (kind == PitShapeKind.Block)
+            if (!string.IsNullOrEmpty(videoName))
             {
-                StartBlockVideo();
+                StartExplanationVideo(videoName);
             }
         }
 
@@ -347,7 +362,7 @@ namespace BlockchainGuide
             }
         }
 
-        private void StartBlockVideo()
+        private void StartExplanationVideo(string videoName)
         {
             EnsureScreenMediaImage();
             if (_screenMediaImage == null) return;
@@ -367,12 +382,12 @@ namespace BlockchainGuide
                 _videoPlayer.renderMode = VideoRenderMode.RenderTexture;
                 _videoPlayer.prepareCompleted += vp =>
                 {
-                    if (_blockVideoPlaying) vp.Play();
+                    if (_videoActive) vp.Play();
                 };
             }
 
             _videoPlayer.targetTexture = _videoRT;
-            var clip = Resources.Load<VideoClip>("BlockExplanation");
+            var clip = Resources.Load<VideoClip>(videoName);
             if (clip != null)
             {
                 _videoPlayer.source = VideoSource.VideoClip;
@@ -381,30 +396,66 @@ namespace BlockchainGuide
             else
             {
                 _videoPlayer.source = VideoSource.Url;
-                _videoPlayer.url = new System.Uri(Path.Combine(Application.streamingAssetsPath, "BlockExplanation.mp4")).AbsoluteUri;
+                _videoPlayer.url = new System.Uri(Path.Combine(Application.streamingAssetsPath, videoName + ".mp4")).AbsoluteUri;
             }
 
             _screenMediaImage.gameObject.SetActive(true);
             _screenMediaImage.texture = _videoRT;
-            _blockVideoPlaying = true;
+            _videoActive = true;
             _voiceStartGraceTimer = 0.5f;
+            _screenPhase = ScreenAnimPhase.PopUp;
+            _animTimer = 0f;
+            ApplyScreenSlidePose(0f);
             _videoPlayer.Prepare();
+        }
+
+        private void ApplyScreenSlidePose(float progress)
+        {
+            if (!_screenHomeCached || explanationScreenRoot == null) return;
+            float t = Mathf.Clamp01(progress);
+            float ease = 1f - Mathf.Pow(1f - t, 3f);
+            Vector3 pitOrigin = transform.position + new Vector3(0f, 0.22f, 0f);
+            explanationScreenRoot.transform.position = Vector3.Lerp(pitOrigin, _screenHomePos, ease);
+            explanationScreenRoot.transform.localScale = Vector3.Lerp(_screenHomeScale * 0.15f, _screenHomeScale, ease);
         }
 
         private void Update()
         {
             if (_voiceStartGraceTimer > 0f) _voiceStartGraceTimer -= Time.deltaTime;
-            if (_blockVideoPlaying && _videoPlayer != null && _videoPlayer.isPrepared && !_videoPlayer.isPlaying)
+            if (_videoActive && _videoPlayer != null && _videoPlayer.isPrepared && !_videoPlayer.isPlaying)
             {
                 _videoPlayer.Play();
             }
-            if (_blockVideoPlaying && _voiceStartGraceTimer <= 0f && _voiceSource != null && !_voiceSource.isPlaying)
+
+            if (_screenPhase == ScreenAnimPhase.PopUp)
             {
-                _blockVideoPlaying = false;
-                if (_videoPlayer != null && _videoPlayer.isPlaying)
-                    _videoPlayer.Pause();
-                if (explanationScreenRoot != null)
-                    explanationScreenRoot.SetActive(false);
+                _animTimer += Time.deltaTime;
+                float p = Mathf.Clamp01(_animTimer / ScreenTransitionSeconds);
+                ApplyScreenSlidePose(p);
+                if (p >= 1f) _screenPhase = ScreenAnimPhase.Playing;
+            }
+            else if (_screenPhase == ScreenAnimPhase.Playing)
+            {
+                if (_voiceStartGraceTimer <= 0f && _voiceSource != null && !_voiceSource.isPlaying)
+                {
+                    _videoActive = false;
+                    if (_videoPlayer != null && _videoPlayer.isPlaying)
+                        _videoPlayer.Pause();
+                    _screenPhase = ScreenAnimPhase.SinkDown;
+                    _animTimer = 0f;
+                }
+            }
+            else if (_screenPhase == ScreenAnimPhase.SinkDown)
+            {
+                _animTimer += Time.deltaTime;
+                float p = 1f - Mathf.Clamp01(_animTimer / ScreenTransitionSeconds);
+                ApplyScreenSlidePose(p);
+                if (p <= 0f)
+                {
+                    _screenPhase = ScreenAnimPhase.None;
+                    if (explanationScreenRoot != null)
+                        explanationScreenRoot.SetActive(false);
+                }
             }
             if (_errorFlashTimer > 0f) _errorFlashTimer -= Time.deltaTime;
 
