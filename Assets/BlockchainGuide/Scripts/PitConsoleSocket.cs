@@ -264,6 +264,7 @@ namespace BlockchainGuide
                 shape.ReturnToCradle();
                 if (patientGuide != null)
                     patientGuide.OnWrongOrder(shape.Kind, ExpectedKind);
+                PlayOrderWarningVoice(ExpectedKind);
                 return false;
             }
 
@@ -276,6 +277,23 @@ namespace BlockchainGuide
                 patientGuide.OnStepCompleted(shape.Kind, _currentStep);
 
             return true;
+        }
+
+        public void PlayOrderWarningVoice(PitShapeKind expectedKind)
+        {
+            if (_voiceSource == null) return;
+            string clipName = expectedKind == PitShapeKind.Node
+                ? "WarnNodeFirst"
+                : (expectedKind == PitShapeKind.Block ? "WarnBlockBeforeLedger" : null);
+            if (string.IsNullOrEmpty(clipName)) return;
+
+            var warnClip = Resources.Load<AudioClip>(clipName);
+            if (warnClip == null) return;
+
+            _voiceSource.Stop();
+            _voiceSource.clip = warnClip;
+            _voiceSource.volume = voiceVolume;
+            _voiceSource.Play();
         }
 
         private void ShowExplanationFor(PitShapeKind kind)

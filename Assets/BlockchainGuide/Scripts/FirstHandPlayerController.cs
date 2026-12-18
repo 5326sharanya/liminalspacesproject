@@ -317,7 +317,12 @@ namespace BlockchainGuide
             _draggingWithMouse = viaMouse;
             _mouseGrabTime = Time.time;
             _showHoldTimer = minShowDuration;
-            if (_cachedPit != null) _cachedPit.NotifyHoldingShape(_heldShape);
+            if (_cachedPit != null)
+            {
+                _cachedPit.NotifyHoldingShape(_heldShape);
+                if (!_cachedPit.IsComplete && shape.Kind != _cachedPit.ExpectedKind)
+                    _cachedPit.PlayOrderWarningVoice(_cachedPit.ExpectedKind);
+            }
         }
 
         private void PlaceHeldShapeInPit(PitConsoleSocket pit)
