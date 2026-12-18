@@ -1,5 +1,7 @@
+using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
 namespace BlockchainGuide
 {
@@ -38,6 +40,11 @@ namespace BlockchainGuide
         private float _errorFlashTimer;
         private Material _ringMat;
         private AudioSource _voiceSource;
+        private RawImage _screenMediaImage;
+        private Texture _nodePhotoTexture;
+        private VideoPlayer _videoPlayer;
+        private RenderTexture _videoRT;
+        private bool _blockVideoPlaying;
 
         private static readonly Color IdleColor = new Color(0.18f, 0.85f, 1.0f);
         private static readonly Color ReadyColor = new Color(0.28f, 1.0f, 0.65f);
@@ -80,11 +87,36 @@ namespace BlockchainGuide
             if (_voiceSource == null) _voiceSource = gameObject.AddComponent<AudioSource>();
             _voiceSource.playOnAwake = false;
             _voiceSource.loop = false;
-            _voiceSource.spatialBlend = 0.15f;
+            _voiceSource.spatialBlend = 0.72f;
+            _voiceSource.minDistance = 1.5f;
+            _voiceSource.maxDistance = 18f;
             _voiceSource.volume = voiceVolume;
 
+            var echo = gameObject.GetComponent<AudioEchoFilter>();
+            if (echo == null) echo = gameObject.AddComponent<AudioEchoFilter>();
+            echo.delay = 240f;
+            echo.decayRatio = 0.28f;
+            echo.wetMix = 0.34f;
+            echo.dryMix = 1.0f;
+
+            var rev = gameObject.GetComponent<AudioReverbFilter>();
+            if (rev == null) rev = gameObject.AddComponent<AudioReverbFilter>();
+            rev.reverbPreset = AudioReverbPreset.Auditorium;
+            rev.dryLevel = 0f;
+            rev.room = -900f;
+            rev.decayTime = 1.55f;
+
             if (explanationScreenRoot != null)
+            {
+                var mediaTr = explanationScreenRoot.transform.Find("ReferencePhotoDisplay");
+                if (mediaTr != null)
+                {
+                    _screenMediaImage = mediaTr.GetComponent<RawImage>();
+                    if (_screenMediaImage != null)
+                        _nodePhotoTexture = _screenMediaImage.texture;
+                }
                 explanationScreenRoot.SetActive(false);
+            }
 
             SpawnMysteriousConsoleGlitter();
         }
@@ -192,6 +224,11 @@ namespace BlockchainGuide
         private void OnDestroy()
         {
             if (_ringMat != null) Destroy(_ringMat);
+            if (_videoRT != null)
+            {
+                _videoRT.Release();
+                Destroy(_videoRT);
+            }
         }
 
         public void SetHovered(bool hovered)
@@ -239,18 +276,27 @@ namespace BlockchainGuide
                 explanationScreenRoot.SetActive(true);
 
             AudioClip clipToPlay = null;
+            _blockVideoPlaying = false;
+            if (_videoPlayer != null && _videoPlayer.isPlaying)
+                _videoPlayer.Stop();
+
             if (kind == PitShapeKind.Node)
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A NODE IN BLOCKCHAIN?";
                 if (screenBodyText != null)
                     screenBodyText.text = "A node is simply a computer connected to the blockchain network.\n\nEvery node keeps its own copy of the shared record and helps double-check new entries—so no single person or company controls the truth.";
+                if (_screenMediaImage != null && _nodePhotoTexture != null)
+                {
+                    _screenMediaImage.gameObject.SetActive(true);
+                    _screenMediaImage.texture = _nodePhotoTexture;
+                }
                 clipToPlay = nodeVoiceClip;
             }
             else if (kind == PitShapeKind.Block)
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A BLOCK?";
                 if (screenBodyText != null)
-                    screenBodyText.text = "A block is like a digital page that bundles together recent records and seals them with a unique fingerprint before locking onto the chain.";
+                    screenBodyText.text = "Every block starts like an empty digital box—filled with DATA cards, stamped with a TIMESTAMP, sealed with a HASH, and snapped onto the chain.";
                 clipToPlay = blockVoiceClip;
             }
             else if (kind == PitShapeKind.Ledger)
@@ -258,6 +304,11 @@ namespace BlockchainGuide
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A LEDGER?";
                 if (screenBodyText != null)
                     screenBodyText.text = "A ledger is the complete shared notebook made of all connected blocks.\n\nBecause every node holds the exact same ledger, nobody can quietly erase or alter history.";
+                if (_screenMediaImage != null && _nodePhotoTexture != null)
+                {
+                    _screenMediaImage.gameObject.SetActive(true);
+                    _screenMediaImage.texture = _nodePhotoTexture;
+                }
                 clipToPlay = ledgerVoiceClip;
             }
 
@@ -268,10 +319,48 @@ namespace BlockchainGuide
                 _voiceSource.volume = voiceVolume;
                 _voiceSource.Play();
             }
+
+            if (kind == PitShapeKind.Block)
+            {
+                StartBlockVideo();
+            }
+        }
+
+        private void StartBlockVideo()
+        {
+            if (_screenMediaImage == null) return;
+
+            if (_videoRT == null)
+            {
+                _videoRT = new RenderTexture(1280, 720, 0, RenderTextureFormat.ARGB32);
+                _videoRT.Create();
+            }
+
+            if (_videoPlayer == null)
+            {
+                _videoPlayer = gameObject.AddComponent<VideoPlayer>();
+                _videoPlayer.playOnAwake = false;
+                _videoPlayer.isLooping = true;
+                _videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
+                _videoPlayer.renderMode = VideoRenderMode.RenderTexture;
+            }
+
+            _videoPlayer.targetTexture = _videoRT;
+            _videoPlayer.url = Path.Combine(Application.streamingAssetsPath, "BlockExplanation.mp4");
+            _screenMediaImage.gameObject.SetActive(true);
+            _screenMediaImage.texture = _videoRT;
+            _videoPlayer.Play();
+            _blockVideoPlaying = true;
         }
 
         private void Update()
         {
+            if (_blockVideoPlaying && _voiceSource != null && !_voiceSource.isPlaying)
+            {
+                _blockVideoPlaying = false;
+                if (_videoPlayer != null && _videoPlayer.isPlaying)
+                    _videoPlayer.Pause();
+            }
             if (_errorFlashTimer > 0f) _errorFlashTimer -= Time.deltaTime;
 
             Color c = _errorFlashTimer > 0f
