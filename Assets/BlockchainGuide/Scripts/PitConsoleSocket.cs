@@ -333,13 +333,9 @@ namespace BlockchainGuide
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A LEDGER?";
                 if (screenBodyText != null)
-                {
-                    screenBodyText.gameObject.SetActive(true);
-                    screenBodyText.text = "A ledger is the complete shared notebook made of all connected blocks.\n\nBecause every node holds the exact same ledger, nobody can quietly erase or alter history.";
-                }
-                if (_screenMediaImage != null)
-                    _screenMediaImage.gameObject.SetActive(false);
+                    screenBodyText.gameObject.SetActive(false);
                 clipToPlay = ledgerVoiceClip;
+                videoName = "LedgerExplanation";
             }
 
             if (_voiceSource != null && clipToPlay != null)
