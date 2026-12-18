@@ -38,10 +38,7 @@ namespace BlockchainGuide
         private bool _isHovered;
         private bool _playerHoldingShape;
         private float _errorFlashTimer;
-        private enum BlockAnimPhase { None, Emerging, Playing, Submerging }
-
         private Material _ringMat;
-        private Material _waterVideoMat;
         private AudioSource _voiceSource;
         private RawImage _screenMediaImage;
         private Texture _nodePhotoTexture;
@@ -49,14 +46,6 @@ namespace BlockchainGuide
         private RenderTexture _videoRT;
         private bool _blockVideoPlaying;
         private float _voiceStartGraceTimer;
-        private BlockAnimPhase _blockAnimPhase;
-        private float _animTimer;
-        private Vector3 _screenHomePos;
-        private Vector3 _screenHomeScale;
-        private bool _screenHomeCached;
-
-        private const float WaterTransitionSeconds = 1.15f;
-        private static readonly int WaveProgressId = Shader.PropertyToID("_WaveProgress");
 
         private static readonly Color IdleColor = new Color(0.18f, 0.85f, 1.0f);
         private static readonly Color ReadyColor = new Color(0.28f, 1.0f, 0.65f);
@@ -120,9 +109,6 @@ namespace BlockchainGuide
 
             if (explanationScreenRoot != null)
             {
-                _screenHomePos = explanationScreenRoot.transform.position;
-                _screenHomeScale = explanationScreenRoot.transform.localScale;
-                _screenHomeCached = true;
                 EnsureScreenMediaImage();
                 if (_screenMediaImage != null)
                     _screenMediaImage.gameObject.SetActive(false);
@@ -235,7 +221,6 @@ namespace BlockchainGuide
         private void OnDestroy()
         {
             if (_ringMat != null) Destroy(_ringMat);
-            if (_waterVideoMat != null) Destroy(_waterVideoMat);
             if (_videoRT != null)
             {
                 _videoRT.Release();
@@ -289,12 +274,6 @@ namespace BlockchainGuide
 
             AudioClip clipToPlay = null;
             _blockVideoPlaying = false;
-            _blockAnimPhase = BlockAnimPhase.None;
-            if (_screenHomeCached && explanationScreenRoot != null)
-            {
-                explanationScreenRoot.transform.position = _screenHomePos;
-                explanationScreenRoot.transform.localScale = _screenHomeScale;
-            }
             if (_videoPlayer != null && _videoPlayer.isPlaying)
                 _videoPlayer.Stop();
 
@@ -366,15 +345,6 @@ namespace BlockchainGuide
                 _screenMediaImage = go.AddComponent<RawImage>();
                 _screenMediaImage.color = Color.white;
             }
-
-            if (_waterVideoMat == null)
-            {
-                var waterShader = Shader.Find("BlockchainGuide/WaterWaveVideoUI");
-                if (waterShader != null)
-                    _waterVideoMat = new Material(waterShader);
-            }
-            if (_waterVideoMat != null && _screenMediaImage != null)
-                _screenMediaImage.material = _waterVideoMat;
         }
 
         private void StartBlockVideo()
@@ -418,32 +388,7 @@ namespace BlockchainGuide
             _screenMediaImage.texture = _videoRT;
             _blockVideoPlaying = true;
             _voiceStartGraceTimer = 0.5f;
-            _blockAnimPhase = BlockAnimPhase.Emerging;
-            _animTimer = 0f;
-            ApplyWaterScreenPose(0f);
             _videoPlayer.Prepare();
-        }
-
-        private void ApplyWaterScreenPose(float progress)
-        {
-            float p = Mathf.Clamp01(progress);
-            float ease = 1f - Mathf.Pow(1f - p, 3f);
-
-            if (_waterVideoMat != null)
-                _waterVideoMat.SetFloat(WaveProgressId, ease);
-
-            if (_screenHomeCached && explanationScreenRoot != null)
-            {
-                Vector3 pitOrigin = transform.position + new Vector3(0f, 0.24f, 0f);
-                float rippleX = Mathf.Sin(p * Mathf.PI * 3f) * (1f - ease) * 0.06f;
-                Vector3 pos = Vector3.Lerp(pitOrigin, _screenHomePos, ease) + new Vector3(rippleX, 0f, 0f);
-                Vector3 scl = Vector3.Lerp(
-                    new Vector3(_screenHomeScale.x * 0.35f, _screenHomeScale.y * 0.12f, _screenHomeScale.z),
-                    _screenHomeScale,
-                    ease);
-                explanationScreenRoot.transform.position = pos;
-                explanationScreenRoot.transform.localScale = scl;
-            }
         }
 
         private void Update()
@@ -453,36 +398,13 @@ namespace BlockchainGuide
             {
                 _videoPlayer.Play();
             }
-
-            if (_blockAnimPhase == BlockAnimPhase.Emerging)
+            if (_blockVideoPlaying && _voiceStartGraceTimer <= 0f && _voiceSource != null && !_voiceSource.isPlaying)
             {
-                _animTimer += Time.deltaTime;
-                float p = Mathf.Clamp01(_animTimer / WaterTransitionSeconds);
-                ApplyWaterScreenPose(p);
-                if (p >= 1f) _blockAnimPhase = BlockAnimPhase.Playing;
-            }
-            else if (_blockAnimPhase == BlockAnimPhase.Playing)
-            {
-                if (_voiceStartGraceTimer <= 0f && _voiceSource != null && !_voiceSource.isPlaying)
-                {
-                    _blockVideoPlaying = false;
-                    if (_videoPlayer != null && _videoPlayer.isPlaying)
-                        _videoPlayer.Pause();
-                    _blockAnimPhase = BlockAnimPhase.Submerging;
-                    _animTimer = 0f;
-                }
-            }
-            else if (_blockAnimPhase == BlockAnimPhase.Submerging)
-            {
-                _animTimer += Time.deltaTime;
-                float p = 1f - Mathf.Clamp01(_animTimer / WaterTransitionSeconds);
-                ApplyWaterScreenPose(p);
-                if (p <= 0f)
-                {
-                    _blockAnimPhase = BlockAnimPhase.None;
-                    if (explanationScreenRoot != null)
-                        explanationScreenRoot.SetActive(false);
-                }
+                _blockVideoPlaying = false;
+                if (_videoPlayer != null && _videoPlayer.isPlaying)
+                    _videoPlayer.Pause();
+                if (explanationScreenRoot != null)
+                    explanationScreenRoot.SetActive(false);
             }
             if (_errorFlashTimer > 0f) _errorFlashTimer -= Time.deltaTime;
 
