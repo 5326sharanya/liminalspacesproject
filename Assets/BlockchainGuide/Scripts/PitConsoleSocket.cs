@@ -45,6 +45,7 @@ namespace BlockchainGuide
         private VideoPlayer _videoPlayer;
         private RenderTexture _videoRT;
         private bool _blockVideoPlaying;
+        private float _voiceStartGraceTimer;
 
         private static readonly Color IdleColor = new Color(0.18f, 0.85f, 1.0f);
         private static readonly Color ReadyColor = new Color(0.28f, 1.0f, 0.65f);
@@ -109,12 +110,11 @@ namespace BlockchainGuide
             if (explanationScreenRoot != null)
             {
                 var mediaTr = explanationScreenRoot.transform.Find("ReferencePhotoDisplay");
-                if (mediaTr != null)
-                {
-                    _screenMediaImage = mediaTr.GetComponent<RawImage>();
-                    if (_screenMediaImage != null)
-                        _nodePhotoTexture = _screenMediaImage.texture;
-                }
+                _screenMediaImage = mediaTr != null
+                    ? mediaTr.GetComponent<RawImage>()
+                    : explanationScreenRoot.GetComponentInChildren<RawImage>(true);
+                if (_screenMediaImage != null)
+                    _nodePhotoTexture = _screenMediaImage.texture;
                 explanationScreenRoot.SetActive(false);
             }
 
@@ -328,11 +328,13 @@ namespace BlockchainGuide
 
         private void StartBlockVideo()
         {
+            if (_screenMediaImage == null && explanationScreenRoot != null)
+                _screenMediaImage = explanationScreenRoot.GetComponentInChildren<RawImage>(true);
             if (_screenMediaImage == null) return;
 
             if (_videoRT == null)
             {
-                _videoRT = new RenderTexture(1280, 720, 0, RenderTextureFormat.ARGB32);
+                _videoRT = new RenderTexture(1280, 720, 0, RenderTextureFormat.Default);
                 _videoRT.Create();
             }
 
@@ -343,19 +345,36 @@ namespace BlockchainGuide
                 _videoPlayer.isLooping = true;
                 _videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
                 _videoPlayer.renderMode = VideoRenderMode.RenderTexture;
+                _videoPlayer.prepareCompleted += vp =>
+                {
+                    if (_blockVideoPlaying) vp.Play();
+                };
             }
 
             _videoPlayer.targetTexture = _videoRT;
-            _videoPlayer.url = Path.Combine(Application.streamingAssetsPath, "BlockExplanation.mp4");
+            var clip = Resources.Load<VideoClip>("BlockExplanation");
+            if (clip != null)
+            {
+                _videoPlayer.source = VideoSource.VideoClip;
+                _videoPlayer.clip = clip;
+            }
+            else
+            {
+                _videoPlayer.source = VideoSource.Url;
+                _videoPlayer.url = new System.Uri(Path.Combine(Application.streamingAssetsPath, "BlockExplanation.mp4")).AbsoluteUri;
+            }
+
             _screenMediaImage.gameObject.SetActive(true);
             _screenMediaImage.texture = _videoRT;
-            _videoPlayer.Play();
             _blockVideoPlaying = true;
+            _voiceStartGraceTimer = 0.5f;
+            _videoPlayer.Prepare();
         }
 
         private void Update()
         {
-            if (_blockVideoPlaying && _voiceSource != null && !_voiceSource.isPlaying)
+            if (_voiceStartGraceTimer > 0f) _voiceStartGraceTimer -= Time.deltaTime;
+            if (_blockVideoPlaying && _voiceStartGraceTimer <= 0f && _voiceSource != null && !_voiceSource.isPlaying)
             {
                 _blockVideoPlaying = false;
                 if (_videoPlayer != null && _videoPlayer.isPlaying)
