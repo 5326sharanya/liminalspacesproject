@@ -109,12 +109,9 @@ namespace BlockchainGuide
 
             if (explanationScreenRoot != null)
             {
-                var mediaTr = explanationScreenRoot.transform.Find("ReferencePhotoDisplay");
-                _screenMediaImage = mediaTr != null
-                    ? mediaTr.GetComponent<RawImage>()
-                    : explanationScreenRoot.GetComponentInChildren<RawImage>(true);
+                EnsureScreenMediaImage();
                 if (_screenMediaImage != null)
-                    _nodePhotoTexture = _screenMediaImage.texture;
+                    _screenMediaImage.gameObject.SetActive(false);
                 explanationScreenRoot.SetActive(false);
             }
 
@@ -284,31 +281,31 @@ namespace BlockchainGuide
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A NODE IN BLOCKCHAIN?";
                 if (screenBodyText != null)
-                    screenBodyText.text = "A node is simply a computer connected to the blockchain network.\n\nEvery node keeps its own copy of the shared record and helps double-check new entries—so no single person or company controls the truth.";
-                if (_screenMediaImage != null && _nodePhotoTexture != null)
                 {
-                    _screenMediaImage.gameObject.SetActive(true);
-                    _screenMediaImage.texture = _nodePhotoTexture;
+                    screenBodyText.gameObject.SetActive(true);
+                    screenBodyText.text = "A node is simply a computer connected to the blockchain network.\n\nEvery node keeps its own copy of the shared record and helps double-check new entries—so no single person or company controls the truth.";
                 }
+                if (_screenMediaImage != null)
+                    _screenMediaImage.gameObject.SetActive(false);
                 clipToPlay = nodeVoiceClip;
             }
             else if (kind == PitShapeKind.Block)
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A BLOCK?";
                 if (screenBodyText != null)
-                    screenBodyText.text = "Every block starts like an empty digital box—filled with DATA cards, stamped with a TIMESTAMP, sealed with a HASH, and snapped onto the chain.";
+                    screenBodyText.gameObject.SetActive(false);
                 clipToPlay = blockVoiceClip;
             }
             else if (kind == PitShapeKind.Ledger)
             {
                 if (screenTitleText != null) screenTitleText.text = "WHAT IS A LEDGER?";
                 if (screenBodyText != null)
-                    screenBodyText.text = "A ledger is the complete shared notebook made of all connected blocks.\n\nBecause every node holds the exact same ledger, nobody can quietly erase or alter history.";
-                if (_screenMediaImage != null && _nodePhotoTexture != null)
                 {
-                    _screenMediaImage.gameObject.SetActive(true);
-                    _screenMediaImage.texture = _nodePhotoTexture;
+                    screenBodyText.gameObject.SetActive(true);
+                    screenBodyText.text = "A ledger is the complete shared notebook made of all connected blocks.\n\nBecause every node holds the exact same ledger, nobody can quietly erase or alter history.";
                 }
+                if (_screenMediaImage != null)
+                    _screenMediaImage.gameObject.SetActive(false);
                 clipToPlay = ledgerVoiceClip;
             }
 
@@ -326,10 +323,33 @@ namespace BlockchainGuide
             }
         }
 
+        private void EnsureScreenMediaImage()
+        {
+            if (_screenMediaImage != null || explanationScreenRoot == null) return;
+
+            var mediaTr = explanationScreenRoot.transform.Find("ReferencePhotoDisplay")
+                          ?? explanationScreenRoot.transform.Find("BlockVideoDisplay");
+            _screenMediaImage = mediaTr != null
+                ? mediaTr.GetComponent<RawImage>()
+                : explanationScreenRoot.GetComponentInChildren<RawImage>(true);
+
+            if (_screenMediaImage == null)
+            {
+                var go = new GameObject("BlockVideoDisplay");
+                go.transform.SetParent(explanationScreenRoot.transform, false);
+                var rt = go.AddComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.04f, 0.05f);
+                rt.anchorMax = new Vector2(0.96f, 0.84f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                _screenMediaImage = go.AddComponent<RawImage>();
+                _screenMediaImage.color = Color.white;
+            }
+        }
+
         private void StartBlockVideo()
         {
-            if (_screenMediaImage == null && explanationScreenRoot != null)
-                _screenMediaImage = explanationScreenRoot.GetComponentInChildren<RawImage>(true);
+            EnsureScreenMediaImage();
             if (_screenMediaImage == null) return;
 
             if (_videoRT == null)
@@ -374,6 +394,10 @@ namespace BlockchainGuide
         private void Update()
         {
             if (_voiceStartGraceTimer > 0f) _voiceStartGraceTimer -= Time.deltaTime;
+            if (_blockVideoPlaying && _videoPlayer != null && _videoPlayer.isPrepared && !_videoPlayer.isPlaying)
+            {
+                _videoPlayer.Play();
+            }
             if (_blockVideoPlaying && _voiceStartGraceTimer <= 0f && _voiceSource != null && !_voiceSource.isPlaying)
             {
                 _blockVideoPlaying = false;
